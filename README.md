@@ -35,7 +35,7 @@
 | 组件 | 部署位置 | 负责什么 |
 |---|---|---|
 | **主程序**（本仓库） | Cloudflare Workers | 网页端收发、账号与数据、Telegram 通知、应用密码签发 |
-| **IMAP 网关**（[kxx4988/cloud-mail-imap](https://github.com/kxx4988/cloud-mail-imap)） | 自己的 VPS（一条命令） | 为第三方客户端（Outlook / Thunderbird / 手机邮件 App）提供 IMAP 993 / SMTP 2465 |
+| **IMAP/SMTP网关**（[kxx4988/cloud-mail-imap](https://github.com/kxx4988/cloud-mail-imap)） | 自己的 VPS（一条命令） | 为第三方客户端（Outlook / Thunderbird / 手机邮件 App）提供 IMAP 993 / SMTP 2465 |
 
 - **不部署网关时**：个人设置 →「第三方客户端」里生成的应用密码没有服务器可连，配置客户端会连接失败。
 - **推荐顺序**：先部署主程序 → 再按网关仓库的 README 部署网关 → 回到主程序「系统设置」保存网关域名 → 之后个人设置里的服务器地址与连接状态才会正确显示。
