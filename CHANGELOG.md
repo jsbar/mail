@@ -3,6 +3,10 @@
 版本号随上游官方版本的合并而递增；自研功能与文档的点状更新以补丁号递增。
 每个版本的变更同时发布在 [Releases](https://github.com/kxx4988/cloud-mail-hongchen/releases)。
 
+## v3.6.10 — 修复 bug
+
+- 修复全新部署时 `pnpm install --frozen-lockfile` 因 `overrides` 与 lockfile 不一致而报错（`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`）的问题：移除无用的 `fast-xml-parser` overrides。使用 Cloudflare Pages 网页端部署或 pnpm 9/10 的用户现在可正常安装依赖。
+
 ## v3.6.9 — 发信渠道与自动清理
 
 - 发信渠道：系统设置里按域名配置 Resend / Plunk / AhaSend，支持单渠道或聚合按优先级自动切换，每日 / 每月额度显示，webhook 回写；配置教程与 FAQ 见 https://blog.aiku.men/jishu/1268.html
