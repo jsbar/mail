@@ -173,7 +173,7 @@
 3. push 到 `main`（改动 `mail-worker/` 或 `mail-vue/` 时触发），或在 Actions 页面手动运行工作流。
 4. 工作流会依次：装依赖 → 构建前端 → 建/复用 KV 与 D1 → `wrangler deploy` → 调 `/api/init/<JWT_SECRET>` 初始化数据库。
 
-> 未配置必需 Secrets 时，工作流会自动跳过部署并给出一条提示，**不会报错**。
+> 未配置 `CLOUDFLARE_API_TOKEN` 或 `JWT_SECRET` 时，工作流会跳过部署并给出提示，不会报错；`DOMAIN`、`ADMIN`、`CLOUDFLARE_ACCOUNT_ID` 留空会在环境检查阶段报错退出。`PASSWORD` 请按上表务必填写，留空不会触发报错，但初始化不会创建管理员。
 
 ### 方式二：本地 wrangler
 
