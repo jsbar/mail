@@ -165,7 +165,7 @@
 | `JWT_SECRET` | ✅ | 登录令牌密钥，任意随机字符串（不要含 `? % # / \`） |
 | `DOMAIN` | ✅ | 邮箱域名，JSON 数组，如 `["example.com"]` |
 | `ADMIN` | ✅ | 管理员邮箱，如 `admin@example.com` |
-| `PASSWORD` | ⬜ | 管理员初始密码（仅首次初始化用） |
+| `PASSWORD` | ✅ | 管理员初始密码（首次初始化必填，留空不会创建管理员） |
 | `CUSTOM_DOMAIN` | ⬜ | 自定义域名，如 `mail.example.com` |
 | `D1_DATABASE_ID` / `KV_NAMESPACE_ID` | ⬜ | 不填会自动创建 |
 | `R2_BUCKET_NAME` | ⬜ | 需要 R2 存附件时填 |
@@ -179,7 +179,7 @@
 
 ```bash
 # 1. 填配置：mail-worker/wrangler.toml 里取消注释并填入
-#    [[d1_databases]] database_id、[[kv_namespaces]] id、domain、admin、jwt_secret
+#    [[d1_databases]] database_id、[[kv_namespaces]] id、domain、admin、password、jwt_secret
 # 2. 安装与构建
 cd mail-worker && pnpm install
 cd ../mail-vue && pnpm install && pnpm run build
@@ -189,10 +189,11 @@ cd ../mail-worker && pnpm wrangler deploy
 curl https://你的域名/api/init/<JWT_SECRET>
 ```
 
-返回 `success` 即初始化成功。首次登录用 `ADMIN` 邮箱 + `PASSWORD`。
+返回 `success` 仅表示建表与迁移完成；管理员账号需 `admin` + `password` 非空才会创建。首次登录用 `ADMIN` 邮箱 + `PASSWORD`。
 
 > **这一步不能跳过。** 没有执行 `/api/init` 时，管理员账号不会建立、`imap_password` 等表也不会创建 ——
 > 表现为用 `ADMIN` 登录提示「用户不存在」，或打开个人设置报 500。
+> 若已执行 `/api/init` 仍提示邮箱不存在，请核对登录邮箱与 `admin` 是否逐字一致、确认 `/api/init` 请求打到了同一 Worker / D1，并确认 `PASSWORD` / `password` 非空。
 > 重复执行是安全的：建表用 `IF NOT EXISTS`，管理员按邮箱判重，已存在就直接跳过。
 
 ### 部署后
