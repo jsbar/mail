@@ -43,3 +43,9 @@ export const emailBriefColumns = {
 	content: sql`CASE WHEN trim(coalesce(${email.text}, '')) != '' THEN NULL ELSE ${sqlStripWhitespace(email.content)} END`.as('content'),
 	text: sql`substr(coalesce(${email.text}, ''), 1, ${EMAIL_LIST_TEXT_LEN})`.as('text'),
 };
+
+// 倒计时逐封排除判定用的辅助列：用别名读取，算完从响应剔除，不影响前端原有字段
+export const emailCleanAuxColumns = {
+	cleanSenderEmail: email.senderEmail,
+	cleanBcc: email.bcc
+};

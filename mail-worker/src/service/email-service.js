@@ -1,6 +1,6 @@
 import orm from '../entity/orm';
 import email from '../entity/email';
-import { emailListColumns, emailBriefColumns, EMAIL_LIST_TEXT_LEN } from '../lib/email-list-columns';
+import { emailListColumns, emailBriefColumns, emailCleanAuxColumns, EMAIL_LIST_TEXT_LEN } from '../lib/email-list-columns';
 import { attConst, emailConst, isDel, settingConst } from '../const/entity-const';
 import { and, desc, eq, gt, inArray, notInArray, lt, count, asc, sql, ne, or, like, lte, gte } from 'drizzle-orm';
 import { star } from '../entity/star';
@@ -136,7 +136,8 @@ const emailService = {
 			startDate,
 			endDate,
 		});
-		const columns = full ? emailListColumns : emailBriefColumns;
+		// 摘要列补辅助字段供逐封排除判定（服务端算完即剔除，不下发前端）；full 模式本身已是全字段
+		const columns = full ? emailListColumns : { ...emailBriefColumns, ...emailCleanAuxColumns };
 
 		const query = orm(c)
 			.select({
@@ -220,49 +221,103 @@ const emailService = {
 		return { list, total: totalRow.total, latestEmail };
 	},
 
-	// 自动清理倒计时：只有「确实会被自动清理」的邮件才算 autoDeleteAt（毫秒时间戳）。
-	// 开启「仅清理已删除邮件」时按 delete_time 算，否则全量清理按 create_time 算，与 cron 的判定保持一致。
+	// 自动清理倒计时：逐封对齐 autoClean 的实际清理口径。
+	// 每封邮件按自身属性判定属于哪个清理范围，用该范围的开关 + 排除框（总框叠加）+ 时间基准；
+	// 账号邮箱命中 → 整列表不显示；发件人/收件人（含抄送密送）命中 → 仅该封不显示。
 	async applyAutoDeleteAt(c, userId, list) {
 		if (!list || !list.length) {
 			return;
 		}
 
-		const { autoCleanDays, autoCleanDeletedOnly, autoCleanExclude, cleanDeletedExclude } = await settingService.query(c);
-		const days = Number(autoCleanDays);
-		const deletedOnly = Number(autoCleanDeletedOnly) === 1;
-		let enabled = !!days && days > 0;
-
-		// 「排除用户」名单里的账号永不被清理，不能给它们显示倒计时（否则是假倒计时）
-		if (enabled) {
-			const excludeEmails = `${autoCleanExclude || ''},${cleanDeletedExclude || ''}`
-				.split(/[,，]/)
-				.map(item => item.trim())
-				.filter(Boolean);
-			if (excludeEmails.length) {
-				const userRow = await orm(c).select({ email: user.email }).from(user).where(eq(user.userId, userId)).get();
-				const myEmail = String(userRow?.email || '').toLowerCase();
-				if (myEmail && excludeEmails.some(item => item.toLowerCase() === myEmail)) {
-					enabled = false;
-				}
-			}
-		}
-
+		const s = await settingService.query(c);
+		const days = Number(s.autoCleanDays);
+		const enabled = !!days && days > 0;
 		const span = enabled ? days * 86400000 : 0;
+
+		// 四个范围开关 + 总框（对所有范围叠加）
+		const onlyDeleted = Number(s.autoCleanDeletedOnly) === 1;
+		const sentOnly = Number(s.cleanSentOnly) === 1;
+		const inboxOnly = Number(s.cleanInboxOnly) === 1;
+		const nooneOnly = Number(s.cleanNooneOnly) === 1;
+		const legacy = !onlyDeleted && !sentOnly && !inboxOnly && !nooneOnly;
+
+		const split = v => String(v || '').split(/[,，]/).map(x => x.trim().toLowerCase()).filter(Boolean);
+		const total = split(s.autoCleanExclude);
+		// 各范围排除集 = 总框 ∪ 该范围框，预先算一次
+		const scopeExclude = {
+			deleted: new Set([...total, ...split(s.cleanDeletedExclude)]),
+			sent: new Set([...total, ...split(s.cleanSentExclude)]),
+			inbox: new Set([...total, ...split(s.cleanInboxExclude)]),
+			noone: new Set([...total, ...split(s.cleanNooneExclude)]),
+		};
+		// 四开关全关时 autoClean 走 legacy：全量按 create_time、只用总框、无地址级排除
+		const legacyExclude = new Set(total);
+
+		// 账号邮箱命中：列表里都是当前用户的邮件，按其邮箱判断即可（与清理端 user.email → userId 等价）
+		let myEmail = '';
+		if (enabled) {
+			const userRow = await orm(c).select({ email: user.email }).from(user).where(eq(user.userId, userId)).get();
+			myEmail = String(userRow?.email || '').toLowerCase();
+		}
+		const accountHit = set => !!(myEmail && set.has(myEmail));
+
 		for (const item of list) {
 			if (enabled) {
-				const base = deletedOnly ? item.deleteTime : item.createTime;
-				const raw = String(base || '');
-				if (raw) {
-					const iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
-					// DB 里存的是 UTC 字符串，补 Z 才是绝对时间；与服务端 cron 的 cutoff 口径一致
-					const at = Date.parse(iso.endsWith('Z') ? iso : iso + 'Z');
-					if (Number.isFinite(at)) {
-						item.autoDeleteAt = at + span;
+				// 垃圾邮件（仍在收件箱）由垃圾清理独立负责，自动清理不碰，不显示此倒计时
+				const activeSpam = Number(item.spam) === 1 && Number(item.isDel) === isDel.NORMAL;
+				if (!activeSpam) {
+					let baseField = 'createTime';
+					let excludeSet = legacyExclude;
+					let rangeOn = legacy;
+
+					if (!legacy) {
+						// 逐封按自身属性判定范围，与 autoClean 的 scope 条件一致
+						if (Number(item.isDel) === isDel.DELETE) {
+							rangeOn = onlyDeleted;
+							excludeSet = scopeExclude.deleted;
+							baseField = 'deleteTime';
+						} else if (Number(item.status) === emailConst.status.NOONE) {
+							rangeOn = nooneOnly;
+							excludeSet = scopeExclude.noone;
+						} else if (Number(item.status) === emailConst.status.SAVING) {
+							rangeOn = false; // 草稿不清理
+						} else if (Number(item.type) === emailConst.type.SEND) {
+							rangeOn = sentOnly;
+							excludeSet = scopeExclude.sent;
+						} else {
+							rangeOn = inboxOnly;
+							excludeSet = scopeExclude.inbox;
+						}
+					}
+
+					if (rangeOn && !accountHit(excludeSet)) {
+						// legacy 只按账号排除；scope 模式再逐封按发件人/收件人（含抄送密送）排除
+						const addrHit = !legacy && this._cleanExcludeHit({
+							sendEmail: item.sendEmail,
+							senderEmail: item.cleanSenderEmail ?? item.senderEmail,
+							toEmail: item.toEmail,
+							recipient: item.recipient,
+							cc: item.cc,
+							bcc: item.cleanBcc ?? item.bcc,
+						}, excludeSet);
+						if (!addrHit) {
+							const raw = String(item[baseField] || '');
+							if (raw) {
+								const iso = raw.includes('T') ? raw : raw.replace(' ', 'T');
+								// DB 存 UTC 字符串，补 Z 才是绝对时间；与 cron 的 cutoff 口径一致
+								const at = Date.parse(iso.endsWith('Z') ? iso : iso + 'Z');
+								if (Number.isFinite(at)) {
+									item.autoDeleteAt = at + span;
+								}
+							}
+						}
 					}
 				}
 			}
-			// delete_time 只用于服务端算倒计时，不下发前端
+			// 服务端辅助字段 + delete_time 只用于算倒计时，不下发前端
 			delete item.deleteTime;
+			delete item.cleanSenderEmail;
+			delete item.cleanBcc;
 		}
 	},
 
