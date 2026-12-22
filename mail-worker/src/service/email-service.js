@@ -276,9 +276,6 @@ const emailService = {
 							rangeOn = onlyDeleted;
 							excludeSet = scopeExclude.deleted;
 							baseField = 'deleteTime';
-						} else if (Number(item.status) === emailConst.status.NOONE) {
-							rangeOn = nooneOnly;
-							excludeSet = scopeExclude.noone;
 						} else if (Number(item.status) === emailConst.status.SAVING) {
 							rangeOn = false; // 草稿不清理
 						} else if (Number(item.type) === emailConst.type.SEND) {
@@ -359,8 +356,10 @@ const emailService = {
 					}
 				}
 			}
-			// spam_time 只用于服务端算倒计时，不下发前端
+			// spam_time 与辅助列只用于服务端算倒计时，不下发前端
 			delete item.spamTime;
+			delete item.cleanSenderEmail;
+			delete item.cleanBcc;
 		}
 	},
 
