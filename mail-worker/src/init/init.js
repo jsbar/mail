@@ -48,6 +48,7 @@ const dbInit = {
 		await this.v3_6ContactDB(c);
 		await this.v3_6SendProviderDB(c);
 		await this.v3_7AutoCleanScopeDB(c);
+		await this.v3_8CleanExcludeDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
@@ -1095,6 +1096,38 @@ const dbInit = {
 				await c.env.db.prepare(sql).run();
 			} catch (e) {
 				console.warn(`跳过字段：${e.message}`);
+			}
+		}
+	},
+
+	async v3_8CleanExcludeDB(c) {
+		const cols = [
+			`ALTER TABLE setting ADD COLUMN clean_sent_exclude TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE setting ADD COLUMN clean_inbox_exclude TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE setting ADD COLUMN clean_deleted_exclude TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE setting ADD COLUMN clean_noone_exclude TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE setting ADD COLUMN spam_clean_exclude TEXT NOT NULL DEFAULT ''`
+		];
+		for (const sql of cols) {
+			try {
+				await c.env.db.prepare(sql).run();
+			} catch (e) {
+				console.warn(`跳过字段：${e.message}`);
+			}
+		}
+		// 迁移：旧 total 排除值只在对应新列为空时复制过去，保留老配置
+		const migrate = [
+			`UPDATE setting SET clean_sent_exclude = auto_clean_exclude WHERE (clean_sent_exclude IS NULL OR clean_sent_exclude = '') AND auto_clean_exclude <> ''`,
+			`UPDATE setting SET clean_inbox_exclude = auto_clean_exclude WHERE (clean_inbox_exclude IS NULL OR clean_inbox_exclude = '') AND auto_clean_exclude <> ''`,
+			`UPDATE setting SET clean_deleted_exclude = auto_clean_exclude WHERE (clean_deleted_exclude IS NULL OR clean_deleted_exclude = '') AND auto_clean_exclude <> ''`,
+			`UPDATE setting SET clean_noone_exclude = auto_clean_exclude WHERE (clean_noone_exclude IS NULL OR clean_noone_exclude = '') AND auto_clean_exclude <> ''`,
+			`UPDATE setting SET spam_clean_exclude = auto_clean_exclude WHERE (spam_clean_exclude IS NULL OR spam_clean_exclude = '') AND auto_clean_exclude <> ''`
+		];
+		for (const sql of migrate) {
+			try {
+				await c.env.db.prepare(sql).run();
+			} catch (e) {
+				console.warn(`跳过迁移：${e.message}`);
 			}
 		}
 	}

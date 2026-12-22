@@ -3,9 +3,11 @@
 版本号随上游官方版本的合并而递增；自研功能与文档的点状更新以补丁号递增。
 每个版本的变更同时发布在 [Releases](https://github.com/kxx4988/cloud-mail-hongchen/releases)。
 
-## v3.6.10 — 修复 bug
+## v3.6.10 — 排除邮箱分范围与部署修复
 
-- 修复全新部署时 `pnpm install --frozen-lockfile` 因 `overrides` 与 lockfile 不一致而报错（`ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`）的问题：移除无用的 `fast-xml-parser` overrides。使用 Cloudflare Pages 网页端部署或 pnpm 9/10 的用户现在可正常安装依赖。
+- 自动清理 / 垃圾清理的排除邮箱拆为独立配置：通用总框对所有范围生效，已发送 / 收件箱 / 回收站 / 无人收件各用自己的排除框，垃圾清理另有专用框；说明移到各框标题气泡。
+- 修复全新部署时 `pnpm install --frozen-lockfile` 因 `overrides` 与 lockfile 不一致而报错的问题。
+- 老实例升级到 v3.6.10 后需重新访问一次 `/api/init/<JWT_SECRET>` 补建 5 个 D1 列（重复执行安全），否则自动清理设置页会报 500；GitHub Actions 部署已自动调用。
 
 ## v3.6.9 — 发信渠道与自动清理
 

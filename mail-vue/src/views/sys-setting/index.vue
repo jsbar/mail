@@ -1141,13 +1141,66 @@ Authorization: &lt;secret&gt;</pre>
             </div>
             <div class="auto-clean-scope-tip">{{ $t('autoCleanScopeTip') }}</div>
           </el-form-item>
-          <el-form-item :label="t('autoCleanExclude')" label-position="top">
+          <!-- [S96UI] 标题气泡说明 + 框内短提示；placeholder 统一短文案，长说明移到标题气泡 -->
+          <el-form-item label-position="top">
+            <template #label>
+              <span class="exclude-label-tip">
+                {{ t('autoCleanGlobalExclude') }}
+                <el-tooltip effect="dark" :content="$t('autoCleanGlobalExcludeDesc')">
+                  <Icon class="warning" icon="fe:warning" width="16" height="16"/>
+                </el-tooltip>
+              </span>
+            </template>
             <el-input-tag
                 tag-type="warning"
                 :placeholder="$t('autoCleanExcludeDesc')"
                 v-model="autoCleanExclude"
                 @add-tag="autoCleanExcludeAddTag"
             />
+          </el-form-item>
+          <el-form-item v-if="cleanSentOnly" label-position="top">
+            <template #label>
+              <span class="exclude-label-tip">
+                {{ t('cleanSentExclude') }}
+                <el-tooltip effect="dark" :content="$t('cleanSentExcludeDesc')">
+                  <Icon class="warning" icon="fe:warning" width="16" height="16"/>
+                </el-tooltip>
+              </span>
+            </template>
+            <el-input-tag tag-type="warning" :placeholder="$t('autoCleanExcludeDesc')" v-model="cleanSentExclude" @add-tag="val => addExcludeTag(val, cleanSentExclude)"/>
+          </el-form-item>
+          <el-form-item v-if="cleanInboxOnly" label-position="top">
+            <template #label>
+              <span class="exclude-label-tip">
+                {{ t('cleanInboxExclude') }}
+                <el-tooltip effect="dark" :content="$t('cleanInboxExcludeDesc')">
+                  <Icon class="warning" icon="fe:warning" width="16" height="16"/>
+                </el-tooltip>
+              </span>
+            </template>
+            <el-input-tag tag-type="warning" :placeholder="$t('autoCleanExcludeDesc')" v-model="cleanInboxExclude" @add-tag="val => addExcludeTag(val, cleanInboxExclude)"/>
+          </el-form-item>
+          <el-form-item v-if="autoCleanDeletedOnly" label-position="top">
+            <template #label>
+              <span class="exclude-label-tip">
+                {{ t('cleanDeletedExclude') }}
+                <el-tooltip effect="dark" :content="$t('cleanDeletedExcludeDesc')">
+                  <Icon class="warning" icon="fe:warning" width="16" height="16"/>
+                </el-tooltip>
+              </span>
+            </template>
+            <el-input-tag tag-type="warning" :placeholder="$t('autoCleanExcludeDesc')" v-model="cleanDeletedExclude" @add-tag="val => addExcludeTag(val, cleanDeletedExclude)"/>
+          </el-form-item>
+          <el-form-item v-if="cleanNooneOnly" label-position="top">
+            <template #label>
+              <span class="exclude-label-tip">
+                {{ t('cleanNooneExclude') }}
+                <el-tooltip effect="dark" :content="$t('cleanNooneExcludeDesc')">
+                  <Icon class="warning" icon="fe:warning" width="16" height="16"/>
+                </el-tooltip>
+              </span>
+            </template>
+            <el-input-tag tag-type="warning" :placeholder="$t('autoCleanExcludeDesc')" v-model="cleanNooneExclude" @add-tag="val => addExcludeTag(val, cleanNooneExclude)"/>
           </el-form-item>
           <el-collapse class="auto-clean-rule" v-model="autoCleanRuleOpen">
             <el-collapse-item :title="t('autoCleanRuleTitle')" name="rule">
@@ -1171,6 +1224,17 @@ Authorization: &lt;secret&gt;</pre>
             <el-input-number v-model="spamCleanDays" :min="0" :max="3650" style="width: 100%"/>
           </el-form-item>
           <div class="auto-clean-deleted-desc">{{ t('spamCleanDesc') }}</div>
+          <el-form-item label-position="top">
+            <template #label>
+              <span class="exclude-label-tip">
+                {{ t('spamCleanExclude') }}
+                <el-tooltip effect="dark" :content="$t('spamCleanExcludeDesc')">
+                  <Icon class="warning" icon="fe:warning" width="16" height="16"/>
+                </el-tooltip>
+              </span>
+            </template>
+            <el-input-tag tag-type="warning" :placeholder="$t('autoCleanExcludeDesc')" v-model="spamCleanExclude" @add-tag="val => addExcludeTag(val, spamCleanExclude)"/>
+          </el-form-item>
         </el-form>
         <el-button type="primary" style="width: 100%;" :loading="settingLoading" @click="saveSpamClean">{{ $t('save') }}</el-button>
       </el-dialog>
@@ -1260,9 +1324,14 @@ const cleanSentOnly = ref(false)
 const cleanInboxOnly = ref(false)
 const cleanNooneOnly = ref(false)
 const autoCleanRuleOpen = ref([])
+const cleanSentExclude = ref([])
+const cleanInboxExclude = ref([])
+const cleanDeletedExclude = ref([])
+const cleanNooneExclude = ref([])
 // 自研定制：垃圾邮件自动清理（独立字段 spamCleanDays，0=关闭）
 const spamCleanShow = ref(false)
 const spamCleanDays = ref(0)
+const spamCleanExclude = ref([])
 const backgroundUrl = ref('')
 let backgroundFile = {}
 const showSetBackground = ref(false)
@@ -1590,6 +1659,10 @@ function openAutoClean() {
   cleanSentOnly.value = Number(setting.value.cleanSentOnly) === 1
   cleanInboxOnly.value = Number(setting.value.cleanInboxOnly) === 1
   cleanNooneOnly.value = Number(setting.value.cleanNooneOnly) === 1
+  cleanSentExclude.value = (setting.value.cleanSentExclude || '').split(',').filter(Boolean)
+  cleanInboxExclude.value = (setting.value.cleanInboxExclude || '').split(',').filter(Boolean)
+  cleanDeletedExclude.value = (setting.value.cleanDeletedExclude || '').split(',').filter(Boolean)
+  cleanNooneExclude.value = (setting.value.cleanNooneExclude || '').split(',').filter(Boolean)
   autoCleanRuleOpen.value = []
   autoCleanShow.value = true
 }
@@ -2155,6 +2228,10 @@ function resetAutoClean() {
   cleanSentOnly.value = Number(setting.value.cleanSentOnly) === 1
   cleanInboxOnly.value = Number(setting.value.cleanInboxOnly) === 1
   cleanNooneOnly.value = Number(setting.value.cleanNooneOnly) === 1
+  cleanSentExclude.value = (setting.value.cleanSentExclude || '').split(',').filter(Boolean)
+  cleanInboxExclude.value = (setting.value.cleanInboxExclude || '').split(',').filter(Boolean)
+  cleanDeletedExclude.value = (setting.value.cleanDeletedExclude || '').split(',').filter(Boolean)
+  cleanNooneExclude.value = (setting.value.cleanNooneExclude || '').split(',').filter(Boolean)
   autoCleanRuleOpen.value = []
 }
 
@@ -2176,22 +2253,31 @@ function saveAutoClean() {
     autoCleanDeletedOnly: autoCleanDeletedOnly.value ? 1 : 0,
     cleanSentOnly: cleanSentOnly.value ? 1 : 0,
     cleanInboxOnly: cleanInboxOnly.value ? 1 : 0,
-    cleanNooneOnly: cleanNooneOnly.value ? 1 : 0
+    cleanNooneOnly: cleanNooneOnly.value ? 1 : 0,
+    cleanSentExclude: cleanSentExclude.value.join(','),
+    cleanInboxExclude: cleanInboxExclude.value.join(','),
+    cleanDeletedExclude: cleanDeletedExclude.value.join(','),
+    cleanNooneExclude: cleanNooneExclude.value.join(',')
   }, true)
 }
 
 // 自研定制：垃圾邮件自动清理（与自动清理完全独立，互不影响）
 function openSpamClean() {
   spamCleanDays.value = Number(setting.value.spamCleanDays) || 0
+  spamCleanExclude.value = (setting.value.spamCleanExclude || '').split(',').filter(Boolean)
   spamCleanShow.value = true
 }
 
 function resetSpamClean() {
   spamCleanDays.value = Number(setting.value.spamCleanDays) || 0
+  spamCleanExclude.value = (setting.value.spamCleanExclude || '').split(',').filter(Boolean)
 }
 
 function saveSpamClean() {
-  editSetting({spamCleanDays: Number(spamCleanDays.value) || 0}, true)
+  editSetting({
+    spamCleanDays: Number(spamCleanDays.value) || 0,
+    spamCleanExclude: spamCleanExclude.value.join(',')
+  }, true)
 }
 
 function saveAiCodeFilter() {
@@ -2240,18 +2326,20 @@ function banEmailAddTag(val) {
   })
 }
 
-function autoCleanExcludeAddTag(val) {
+function addExcludeTag(val, target) {
   const emails = Array.from(new Set(
-      val.split(/[,，]/).map(item => item.trim()).filter(item => item)
+      String(val || '').split(/[,，]/).map(item => item.trim()).filter(item => item)
   ));
-
-  autoCleanExclude.value.splice(autoCleanExclude.value.length - 1, 1)
-
+  target.splice(target.length - 1, 1)
   emails.forEach(email => {
-    if (isEmail(email) && !autoCleanExclude.value.includes(email)) {
-      autoCleanExclude.value.push(email)
+    if (isEmail(email) && !target.includes(email)) {
+      target.push(email)
     }
   })
+}
+
+function autoCleanExcludeAddTag(val) {
+  addExcludeTag(val, autoCleanExclude.value)
 }
 
 function aiCodeFilterAddTag(val) {
@@ -2734,6 +2822,15 @@ function editSetting(settingForm, refreshStatus = true) {
   width: 620px !important;
   @media (max-width: 660px) {
     width: calc(100% - 40px) !important;
+  }
+}
+
+.exclude-label-tip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  .warning {
+    margin-left: 0;
   }
 }
 

@@ -227,14 +227,14 @@ const emailService = {
 			return;
 		}
 
-		const { autoCleanDays, autoCleanDeletedOnly, autoCleanExclude } = await settingService.query(c);
+		const { autoCleanDays, autoCleanDeletedOnly, autoCleanExclude, cleanDeletedExclude } = await settingService.query(c);
 		const days = Number(autoCleanDays);
 		const deletedOnly = Number(autoCleanDeletedOnly) === 1;
 		let enabled = !!days && days > 0;
 
 		// 「排除用户」名单里的账号永不被清理，不能给它们显示倒计时（否则是假倒计时）
-		if (enabled && autoCleanExclude) {
-			const excludeEmails = String(autoCleanExclude)
+		if (enabled) {
+			const excludeEmails = `${autoCleanExclude || ''},${cleanDeletedExclude || ''}`
 				.split(/[,，]/)
 				.map(item => item.trim())
 				.filter(Boolean);
@@ -272,13 +272,13 @@ const emailService = {
 			return;
 		}
 
-		const { spamCleanDays, autoCleanExclude } = await settingService.query(c);
+		const { spamCleanDays, spamCleanExclude, autoCleanExclude } = await settingService.query(c);
 		const days = Number(spamCleanDays);
 		let enabled = !!days && days > 0;
 
 		// 「排除用户」名单里的账号永不被自动清理，不能给它们显示假倒计时
-		if (enabled && autoCleanExclude) {
-			const excludeEmails = String(autoCleanExclude)
+		if (enabled) {
+			const excludeEmails = `${autoCleanExclude || ''},${spamCleanExclude || ''}`
 				.split(/[,，]/)
 				.map(item => item.trim())
 				.filter(Boolean);
@@ -1794,28 +1794,7 @@ const emailService = {
 		return false;
 	},
 
-	async autoClean(c) {
-		const { autoCleanDays, autoCleanExclude, autoCleanDeletedOnly, cleanSentOnly, cleanInboxOnly, cleanNooneOnly } = await settingService.query(c);
-		const days = Number(autoCleanDays);
-
-		if (!days || days <= 0) {
-			return;
-		}
-
-		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
-		const excludeEmails = String(autoCleanExclude || '')
-			.split(/[,，]/)
-			.map(item => item.trim())
-			.filter(Boolean);
-		const onlyDeleted = Number(autoCleanDeletedOnly) === 1;
-		const sentOnly = Number(cleanSentOnly) === 1;
-		const inboxOnly = Number(cleanInboxOnly) === 1;
-		const nooneOnly = Number(cleanNooneOnly) === 1;
-
-		if (!onlyDeleted && !sentOnly && !inboxOnly && !nooneOnly) {
-			return await this.autoCleanLegacy(c, cutoff, excludeEmails, false);
-		}
-
+	async autoCleanScope(c, cutoff, scopeCond, excludeEmails) {
 		let excludeUserIds = [];
 		if (excludeEmails.length) {
 			const rows = await orm(c)
@@ -1832,32 +1811,6 @@ const emailService = {
 		let lastId = 0;
 
 		while (true) {
-			const scopeConds = [];
-			if (sentOnly) {
-				scopeConds.push(and(
-					eq(email.type, emailConst.type.SEND),
-					eq(email.isDel, isDel.NORMAL),
-					ne(email.status, emailConst.status.SAVING), // 排除草稿
-					lt(email.createTime, cutoff)
-				));
-			}
-			if (inboxOnly) {
-				scopeConds.push(and(
-					eq(email.type, emailConst.type.RECEIVE),
-					eq(email.isDel, isDel.NORMAL),
-					eq(email.spam, 0),
-					ne(email.status, emailConst.status.NOONE),
-					ne(email.status, emailConst.status.SAVING),
-					lt(email.createTime, cutoff)
-				));
-			}
-			if (onlyDeleted) {
-				scopeConds.push(and(eq(email.isDel, isDel.DELETE), lt(email.deleteTime, cutoff)));
-			}
-			if (nooneOnly) {
-				scopeConds.push(and(eq(email.status, emailConst.status.NOONE), lt(email.createTime, cutoff)));
-			}
-
 			const rows = await orm(c)
 				.select({
 					emailId: email.emailId,
@@ -1872,7 +1825,7 @@ const emailService = {
 				.from(email)
 				.where(and(
 					gt(email.emailId, lastId),
-					or(...scopeConds),
+					scopeCond,
 					sql`NOT (${email.spam} = 1 AND ${email.isDel} = 0)`
 				))
 				.orderBy(asc(email.emailId))
@@ -1896,9 +1849,75 @@ const emailService = {
 		}
 	},
 
+	async autoClean(c) {
+		const s = await settingService.query(c);
+		const days = Number(s.autoCleanDays);
+
+		if (!days || days <= 0) {
+			return;
+		}
+
+		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
+		const totalExclude = String(s.autoCleanExclude || '')
+			.split(/[,，]/).map(item => item.trim()).filter(Boolean);
+		const onlyDeleted = Number(s.autoCleanDeletedOnly) === 1;
+		const sentOnly = Number(s.cleanSentOnly) === 1;
+		const inboxOnly = Number(s.cleanInboxOnly) === 1;
+		const nooneOnly = Number(s.cleanNooneOnly) === 1;
+
+		if (!onlyDeleted && !sentOnly && !inboxOnly && !nooneOnly) {
+			return await this.autoCleanLegacy(c, cutoff, totalExclude, false);
+		}
+
+		const scopes = [];
+		if (sentOnly) {
+			scopes.push({
+				exclude: s.cleanSentExclude,
+				cond: and(
+					eq(email.type, emailConst.type.SEND),
+					eq(email.isDel, isDel.NORMAL),
+					ne(email.status, emailConst.status.SAVING), // 排除草稿
+					lt(email.createTime, cutoff)
+				)
+			});
+		}
+		if (inboxOnly) {
+			scopes.push({
+				exclude: s.cleanInboxExclude,
+				cond: and(
+					eq(email.type, emailConst.type.RECEIVE),
+					eq(email.isDel, isDel.NORMAL),
+					eq(email.spam, 0),
+					ne(email.status, emailConst.status.NOONE),
+					ne(email.status, emailConst.status.SAVING),
+					lt(email.createTime, cutoff)
+				)
+			});
+		}
+		if (onlyDeleted) {
+			scopes.push({
+				exclude: s.cleanDeletedExclude,
+				cond: and(eq(email.isDel, isDel.DELETE), lt(email.deleteTime, cutoff))
+			});
+		}
+		if (nooneOnly) {
+			scopes.push({
+				exclude: s.cleanNooneExclude,
+				cond: and(eq(email.status, emailConst.status.NOONE), lt(email.createTime, cutoff))
+			});
+		}
+
+		for (const scope of scopes) {
+			const scopeExclude = String(scope.exclude || '')
+				.split(/[,，]/).map(item => item.trim()).filter(Boolean);
+			const merged = [...new Set([...totalExclude, ...scopeExclude])];
+			await this.autoCleanScope(c, cutoff, scope.cond, merged);
+		}
+	},
+
 	// 自研定制：垃圾邮件自动清理——按「标记为垃圾的时间」起算（不是收件时间），物理删除
 	async cleanSpam(c) {
-		const { spamCleanDays, autoCleanExclude } = await settingService.query(c);
+		const { spamCleanDays, spamCleanExclude, autoCleanExclude } = await settingService.query(c);
 		const days = Number(spamCleanDays);
 
 		if (!days || days <= 0) {
@@ -1906,7 +1925,7 @@ const emailService = {
 		}
 
 		const cutoff = dayjs().subtract(days, 'day').format('YYYY-MM-DD HH:mm:ss');
-		const excludeEmails = String(autoCleanExclude || '')
+		const excludeEmails = `${autoCleanExclude || ''},${spamCleanExclude || ''}`
 			.split(/[,，]/)
 			.map(item => item.trim())
 			.filter(Boolean);
