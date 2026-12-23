@@ -1,157 +1,237 @@
-> **本リポジトリは [maillab/cloud-mail](https://github.com/maillab/cloud-mail)（MIT）のカスタムフォークで、上流 v3.6.0 をベースにしています。**
-> 上流にはない機能は中国語の [README.md](README.md) に記載しています。以下のデプロイ手順は上流のもので、そのまま利用できます。
-
 <p align="center">
     <img src="doc/demo/logo.png" width="80px" />
-    <h1 align="center">Cloud Mail</h1>
-    <p align="center">An all-in-one email service platform powered by Cloudflare</p>
+    <h1 align="center">Cloud Mail · 红尘云邮（カスタム版）</h1>
+    <p align="center"><strong>Cloudflare Workers で動くオールインワンメールサービス</strong></p>
     <p align="center">
         <a href="https://www.cloudflare.com/" target="_blank">
             <img src="https://img.shields.io/badge/Cloudflare-F38020?labelColor=F38020&amp;color=F38020&amp;logo=cloudflare&amp;logoColor=white" alt="Cloudflare" />
         </a>
-        <a href="https://github.com/maillab/cloud-mail/releases" target="_blank" >
-            <img src="https://img.shields.io/github/v/release/maillab/cloud-mail?logo=github&amp;logoColor=white" alt="releases" />
+        <a href="https://github.com/kxx4988/cloud-mail-hongchen/releases" target="_blank">
+            <img src="https://img.shields.io/github/v/release/kxx4988/cloud-mail-hongchen?logo=github&amp;logoColor=white" alt="releases" />
         </a>
-        <a href="https://github.com/maillab/cloud-mail/tree/main?tab=MIT-1-ov-file" target="_blank" >
+        <a href="LICENSE" target="_blank">
             <img src="https://img.shields.io/badge/license-MIT-green" />
         </a>
     </p>
     <p align="center">
-        <a href="https://skymail.ink">デモサイト</a> · <a href="https://docs.skymail.ink/en/">デプロイガイド</a> ·
-        <a href="/README.md">简体中文</a> | <a href="/README-en.md">English</a> | 日本語
-    </p>
-    <p align="center">
-        <a href="https://trendshift.io/repositories/20459" target="_blank" >
-            <img src="https://trendshift.io/api/badge/repositories/20459" alt="trendshift" >
-        </a>
-        <a href="https://hellogithub.com/repository/1b1da1f9ae4c4175baa3d762b4e0ba41" target="_blank">
-            <img src="https://api.hellogithub.com/v1/widgets/recommend.svg?rid=1b1da1f9ae4c4175baa3d762b4e0ba41" alt="HelloGitHub" />
-        </a>
+        <a href="README.md">简体中文</a> | <a href="README-en.md">English</a> | 日本語
     </p>
 </p>
 
+> **本リポジトリは [maillab/cloud-mail](https://github.com/maillab/cloud-mail) のカスタムフォークで、上流の最新バージョンをベースにし、MIT ライセンスに従っています。**
+> デプロイ方法は上流と同じです。このドキュメントでは上流との差分のみを説明します。上流の詳細なデプロイ手順は[公式ドキュメント](https://docs.skymail.ink)を参照してください。
+> コード内の `[Sxx]` / `[Bxx]` / `[Txx]` は自作変更の管理番号で、後述の「上流との差分」に対応します。
+
 ## 概要
-ドメインが 1 つあれば、大手メールサービスのように複数の異なるメールアドレスを作成できます。このプロジェクトは Cloudflare Workers にデプロイできるため、サーバー費用を抑えながら自分専用のメールサービスを構築できます。
-## プロジェクトのスクリーンショット
 
-| ![](/doc/demo/en/demo.jpg)  | ![](/doc/demo/en/demo1.jpg) |
-|-----------------------------|-----------------------------|
-| ![](/doc/demo/en/demo2.jpg) | ![](/doc/demo/en/demo3.jpg) |
+ドメインが 1 つあれば、サーバーを自前で用意することなく、Cloudflare Workers 上に複数のメールアカウントを作成できます。
 
-## おすすめのプロジェクト
+本ブランチは上流版に、日常使いで本当に必要になる機能を追加しました：ユーザー単位の Telegram 通知とボット検索、送受信・返信・管理の強化、サードパーティクライアント（IMAP/SMTP ゲートウェイ）接続、メール一覧の統一ソート、ごみ箱・宛先なしメール表示、迷惑メールルール、連絡先（アドレス帳）、アカウント横断検索、システム連動テーマ、すべてのアイコンへのテキスト／ツールチップ説明など。また既知の問題 26 件（上流の不具合と本ブランチ固有の問題を含む）を修正し、上流 v3.6.1 への同期を完了しています。
 
-<table>
-  <tr>
-    <td valign="middle">
-      <a href="https://github.com/pixtalelab/pixtale">
-        <img width="30" src="https://img.022335.xyz/logo.png" alt="Pixtale" align="middle">
-      </a>
-    </td>
-    <td valign="middle">
-      <a href="https://github.com/pixtalelab/pixtale">Pixtale</a>
-    </td>
-    <td valign="middle">
-      セルフホスト型のクラウドストレージ写真アルバムアプリ
-    </td>
-  </tr>
-</table>
+## ⚠️ 2 コンポーネントの組み合わせが必要（重要）
 
-## 機能
+本プロジェクトの「サードパーティクライアント」機能は**2 つのコンポーネント**で成り立っており、本体だけをデプロイした場合は利用できません：
 
-- **💰 低コスト**: サーバー不要で、Cloudflare Workers にデプロイしてコストを抑えられます。
+| コンポーネント | デプロイ先 | 役割 |
+|---|---|---|
+| **本体**（本リポジトリ） | Cloudflare Workers | Web での送受信、アカウントとデータ、Telegram 通知、アプリパスワード発行 |
+| **IMAP/SMTP ゲートウェイ**（[kxx4988/cloud-mail-imap](https://github.com/kxx4988/cloud-mail-imap)） | 自身の VPS（1 コマンドで導入） | サードパーティクライアント（Outlook / Thunderbird / スマホのメールアプリ）へ IMAP 993 / SMTP 2465 を提供 |
 
-- **💻 レスポンシブデザイン**: デスクトップとほとんどのモバイルブラウザに自動で対応します。
+- **ゲートウェイをデプロイしない場合**：個人設定 →「サードパーティクライアント」で発行したアプリパスワードに接続先サーバーがなく、クライアント設定は失敗します。
+- **推奨順序**：まず本体をデプロイ → ゲートウェイの README に従ってゲートウェイをデプロイ → 本体の「システム設定」でゲートウェイドメインを保存 → その後、個人設定のサーバーアドレスと接続状態が正しく表示されます。
 
-- **📧 メール送信**: Cloudflare Email と Resend を統合し、メールを送信できます。
+## 機能スクリーンショット
 
-- **🛡️ 管理者機能**: RBAC ベースのアクセス制御により、ユーザーとメールを管理できます。
+| サードパーティクライアント（アプリパスワード＋利用説明） | IMAP ゲートウェイ状態（システム設定） |
+|---|---|
+| ![](doc/demo/fork-imap.jpg) | ![](doc/demo/fork-gateway.jpg) |
 
-- **📦 添付ファイル対応**: 添付ファイルを送受信でき、R2 オブジェクトストレージで保存・ダウンロードします。
+| ユーザー単位の Telegram 通知（自分のボットで受信） | ごみ箱（復元／完全削除／並び替え） |
+|---|---|
+| ![](doc/demo/fork-telegram.jpg) | ![](doc/demo/fork-deleted.jpg) |
 
-- **🔔 メールプッシュ**: 受信したメールを Telegram ボットやほかのメールプロバイダーに転送できます。
+| 迷惑メール（ブロックルール／30 日自動削除／送信元タグ） | 連絡先（アドレス帳／やり取り確認） |
+|---|---|
+| ![](doc/demo/fork-spam.jpg) | ![](doc/demo/fork-contact.png) |
 
-- **📡 オープン API**: API によるユーザーの一括作成と、複数条件でのメール検索に対応しています
+| 送信チャネル（Resend / Plunk / AhaSend） | 自動クリーンアップ（対象範囲と除外メールアドレス） |
+|---|---|
+| ![](doc/demo/fork-provider.png) | ![](doc/demo/fork-autoclean.png) |
 
-- **🔢 認証コードの認識**: Workers AI で認証コードを自動検出します
+## 上流との差分
 
-- **📈 データの可視化**: ECharts を使い、ユーザーやメールの増加などのシステムデータを可視化します。
+上流 v3.6.1 比：**141 ファイル**（変更 79／追加 62）、約 **+14,300 / −2,900 行**。その他、軽微なバグ修正と UI 修正を行っています。
 
-- **🎨 パーソナライズ**: サイトのタイトル、ログイン画面の背景、透明度をカスタマイズできます。
+### 1. サードパーティクライアント（IMAP / SMTP）
 
-- **🤖 CAPTCHA**: Turnstile CAPTCHA を統合し、自動登録を防止します。
+- アカウント単位の**アプリパスワード**：個別発行、メモと有効期限の設定、最終利用時刻の記録が可能で、ログインパスワードとは完全に分離されています。
+- 個人設定の**利用説明**ダイアログ（送受信サーバー、ポート、暗号化方式、ユーザー名形式）；ゲートウェイ未設定時はメールドメインから推測し「推測」と表示します。
+- **ゲートウェイドメインのサーバー側管理**：管理者がシステム設定で 1 回入力すれば、全ユーザーが同じ値を参照し、ブラウザのローカルキャッシュに依存しなくなりました。
+- **ゲートウェイのハートビート**：ゲートウェイが 1 時間ごとにバージョンと証明書の残り日数を報告し、システム設定にオンライン状態・バージョン・証明書残日数を表示します。個人設定側では「クライアントの最終成功ログイン時刻」でアドレスの信頼性を判定します。
+- **WordPress など他サービスからの送信 SMTP サーバーとして利用可能**：ゲートウェイ導入後、サードパーティからの送信中継に対応し、送信履歴は送信済みに記録されます。本サイトの集約枠を利用した複数チャネル送信も可能です。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
 
-- **📜 その他の機能**: 開発中です...
+### 2. 送信チャネル（Resend / Plunk / AhaSend）
 
-## 技術スタック
+- システム設定でドメインごとに複数の送信チャネルを設定できます。単一チャネルの利用、または集約を有効にして優先度順の自動切替が可能で、各チャネルの日次／月次枠を表示します。
+- 各チャネルが独自の API Key / Token を持ち、webhook コールバック URL は現在のサイトから自動生成、シークレットはログイン後にアカウント単位で配布されます（コードにハードコードしません）。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
+- 複数チャネルの webhook コールバック設定チュートリアルと FAQ：https://blog.aiku.men/jishu/1268.html
 
-- **プラットフォーム**: [Cloudflare Workers](https://developers.cloudflare.com/workers/)
+### 3. Telegram
 
-- **Web フレームワーク**: [Hono](https://hono.dev/)
+- 8 種類のボットコマンド内蔵（受信トレイ、未読、アカウント別表示、詳細、追加ページングなど）、`/more` でページ送りに対応。
+- **ユーザー単位の通知**：各ユーザーが自分のボットを紐づけ、自分のトークンと Chat ID で自分のアカウントの新着メールを受信します。アカウント間は相互に分離されています。
+- 権限分離：管理者と一般ユーザーでコマンドセットが異なります。すべての参照で所有権を強制チェックし、確認できない場合は空を返さずエラーとします。
+- 一斉アナウンス、迷惑メール通知のオン／オフ。
+- **宛先なしメール通知の独立スイッチ**：「サイト全体の通知受信」から切り離し、どのアカウントにも属さないメールを管理者へ通知するかを個別に制御できます。
+- Telegram 側でメールへの返信と受信メールの閲覧に対応しています。
+- プレーンテキストメールのボットプレビューでは「メール一覧に戻る」が実際のリンクとなり、HTML ソースが露出しません。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
 
-- **ORM**: [Drizzle](https://orm.drizzle.team/)
+### 4. メール一覧とツールバー
 
-- **フロントエンドフレームワーク**: [Vue3](https://vuejs.org/)
+- 受信トレイ／送信済み／ごみ箱／迷惑メール／全メールの**5 ページ共通ソートボタン**（新しい順、共通コンポーネント化）。
+- グローバル検索は既定でアカウント横断、「現在のアカウントのみ」を選択可能。ごみ箱／迷惑メールも上部バー検索に対応し、結果に送信元アカウントを表示します。
+- メインアカウントはサイドバー先頭に固定、エイリアスアカウントはピン留め可能。
+- **「宛先なし」**（所有アカウントのないメール）の独立入口【管理者のみ表示】。
+- サイト全体の削除操作に二次確認、通知バーは長文の折り返しに対応。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
 
-- **UI フレームワーク**: [Element Plus](https://element-plus.org/)
+### 5. ごみ箱と削除
 
-- **メール送信**: [Cloudflare Email](https://developers.cloudflare.com/email-service/) / [Resend](https://resend.com/)
+- ごみ箱で**復元**と**完全削除**（単一／一括）に対応。
+- 復元 API と一覧パラメータに互換処理を入れ、所有アカウントがない場合の 501 問題を回避しています。
+- アカウント切り替え時に検索条件を自動クリアし、別アカウントの内容が混ざるのを防ぎます。
+- ごみ箱のメールで削除までの残り時間とメールの送信元を確認できます（保持時間は管理者が設定可能）。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
 
-- **キャッシュ**: [Cloudflare KV](https://developers.cloudflare.com/kv/)
+### 6. 迷惑メール
 
-- **データベース**: [Cloudflare D1](https://developers.cloudflare.com/d1/)
+- 受信トレイとは別の、独立した迷惑メールビュー。
+- **ブロックルール**：送信元メールアドレスまたはドメイン単位で遮断し、該当メールは直接迷惑メールへ振り分けます。
+- 迷惑メールは **30 日超過で自動的に完全削除**されます。保持日数はシステム設定で変更できます。
+- メールの送信元タグ（受信トレイ／送信済み／転送など）で、どこから届いたかを判別できます。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
 
-- **ファイルストレージ**: [Cloudflare R2](https://developers.cloudflare.com/r2/)
+### 7. AI 認証コード抽出
 
-## プロジェクト構成
+- メール本文から認証コードを自動抽出します。既定モデルを `@cf/daily-co/phonellm-mini-alpha-2` に変更しました（上流の旧既定モデルは提供終了済み）。
+- 実測で注文番号や請求書番号を認証コードと誤判定しないことを確認しています。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
+
+### 8. 自動クリーンアップ
+
+- 「送信済み／受信トレイ／宛先なし」を個別にクリーンアップ対象として設定できます。すべてオフの場合は従来のクリーンアップ処理を使用します。
+- 除外メールアドレスを範囲ごとに設定：共通の総括ボックスは全範囲に適用、送信済み／受信トレイ／ごみ箱／宛先なしはそれぞれ専用ボックス、迷惑メールの自動クリーンアップにも専用ボックスがあり、各ボックスのタイトルに説明ツールチップを付けました。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
+
+### 9. 連絡先（アドレス帳）
+
+- 独立した連絡先ページ：追加／編集／削除、名前またはメールアドレスでの検索、一括インポートと一括削除。
+- 作成ページで宛先を入力すると連絡先から補完、詳細ページの「やり取りを見る」は受信・送信済みの両方を照合します。
+- 連絡先はユーザー単位で分離され、アカウント横断検索と同じアカウントビューを共有します。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
+
+### 10. 画面とテーマ
+
+- テーマは 3 段階：ライト／ダーク／**システムに追随**（OS の外観変化に自動追従）。
+- 上部バーの言語切り替え：広い画面では言語名、狭い画面ではアイコンのみ。サイト全体の時刻はブラウザのタイムゾーンで表示します。
+- 詳細ページの「戻る」は実際の遷移元へ戻ります（迷惑メールから開いた場合は迷惑メールへ戻り、固定で受信トレイに戻ることはありません）。
+- 作成ボタンと上部バーの 3 列グリッドレイアウトを最適化し、1366px 以下の画面でも利用可能です。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
+
+### 11. 上流バグ修正と意図的な取舍
+
+- 既知の問題 26 件（B01~B25、B27）を修正：Webhook 500、KV キャッシュ 404、時刻のタイムゾーン表示、サイドバー並び順、新規 DB 初回初期化時の 500、アプリパスワード名の検証、AI 既定モデルの提供終了、Telegram プレビューの戻りリンクなど。
+- 7 件の意図的な取舍（T01~T07）：作成画面の入口を上流レイアウトに戻す、ソートボタンを維持、スター付きをユーザー単位で集計するなど。
+- **その他の便利機能**：ぜひご自身でお試しください。詳細な説明は割愛します！
+
+> 個別の変更明細は公開リポジトリでは管理していません（内部台帳のため）。機能面は上記の説明が基準です。
+
+> **既存インスタンスのアップグレード**：v3.6.11 ではゲートウェイ認証失敗レート制限の D1 列が 2 列追加されました（v3.6.10 で範囲別除外メールアドレスの 5 列、v3.6.9 で 6 列、v3.6.8 で `contact` テーブルを追加）。アップグレード後は `/api/init/<JWT_SECRET>` を再度 1 回訪問して列を補う必要があります（繰り返し実行可能）。実行しないと関連する設定ページで 500 が発生します。GitHub Actions でのデプロイでは自動で呼び出されます。
+
+## クイックデプロイ
+
+### 方法 1：GitHub Actions（推奨・ワンクリック）
+
+1. 本リポジトリを自身の GitHub アカウントへ Fork またはクローンします。
+2. **Settings → Secrets and variables → Actions** に以下の Secrets を追加します：
+
+| 名前 | 必須 | 説明 |
+|---|---|---|
+| `CLOUDFLARE_API_TOKEN` | ✅ | Workers Scripts / D1 / KV の編集権限を持つ Cloudflare API Token |
+| `CLOUDFLARE_ACCOUNT_ID` | ✅ | Cloudflare アカウント ID |
+| `JWT_SECRET` | ✅ | ログイントークン用シークレット。任意のランダム文字列（`? % # / \` は不可） |
+| `DOMAIN` | ✅ | メールドメイン。JSON 配列例：`["example.com"]` |
+| `ADMIN` | ✅ | 管理者メールアドレス。例：`admin@example.com` |
+| `PASSWORD` | ✅ | 管理者の初期パスワード（初回初期化時に必須。空欄では管理者が作成されません） |
+| `CUSTOM_DOMAIN` | ⬜ | カスタムドメイン。例：`mail.example.com` |
+| `D1_DATABASE_ID` / `KV_NAMESPACE_ID` | ⬜ | 未入力の場合は自動作成されます |
+| `R2_BUCKET_NAME` | ⬜ | 添付ファイルを R2 に保存する場合に入力 |
+
+3. `main` へ push します（`mail-worker/` または `mail-vue/` の変更でトリガー）、または Actions ページからワークフローを手動実行します。
+4. ワークフローは順に、依存関係のインストール → フロントエンドのビルド → KV と D1 の作成／再利用 → `wrangler deploy` → `/api/init/<JWT_SECRET>` によるデータベース初期化、を実行します。
+
+> `CLOUDFLARE_API_TOKEN` または `JWT_SECRET` が未設定の場合、ワークフローはエラーとせず通知を出してデプロイをスキップします。`DOMAIN`、`ADMIN`、`CLOUDFLARE_ACCOUNT_ID` が空の場合は環境チェック段階でエラー終了します。`PASSWORD` は上表のとおり必ず入力してください。空欄でもエラーにはなりませんが、初期化で管理者が作成されません。
+
+### 方法 2：ローカルの wrangler
+
+```bash
+# 1. 設定を記入：mail-worker/wrangler.toml のコメントを外して入力
+#    [[d1_databases]] database_id、[[kv_namespaces]] id、domain、admin、password、jwt_secret
+# 2. インストールとビルド
+cd mail-worker && pnpm install
+cd ../mail-vue && pnpm install && pnpm run build
+# 3. デプロイ
+cd ../mail-worker && pnpm wrangler deploy
+# 4. データベース初期化（<JWT_SECRET> は設定した値に置き換え）
+curl https://あなたのドメイン/api/init/<JWT_SECRET>
+```
+
+`success` が返るのはテーブル作成とマイグレーションが完了したことを示すだけです。管理者アカウントは `admin` と `password` の両方が空でない場合にのみ作成されます。初回ログインは `ADMIN` メールアドレス + `PASSWORD` で行います。
+
+> **この手順は省略できません。** `/api/init` を実行しないと管理者アカウントや `imap_password` などのテーブルが作成されず、
+> `ADMIN` でログインすると「ユーザーが存在しません」、個人設定を開くと 500 が発生します。
+> `/api/init` を実行済みでも「メールアドレスが存在しません」と出る場合は、ログインするメールアドレスが `admin` と一字一句一致しているか、`/api/init` リクエストが同じ Worker / D1 に届いているか、`PASSWORD` / `password` が空でないかをご確認ください。
+> 繰り返し実行しても安全です。テーブル作成は `IF NOT EXISTS` を用い、管理者はメールアドレスで重複判定するため、既存の場合はスキップされます。
+
+### デプロイ後
+
+- **旧バージョンから v3.6.11 へアップグレード**：`/api/init/<JWT_SECRET>` を再度訪問し、`contact` テーブルおよび送信チャネル／自動クリーンアップ／範囲別除外メールアドレス／ゲートウェイ認証失敗レート制限の D1 列を補いてください（繰り返し実行可能）。GitHub Actions でのデプロイでは自動で呼び出されます。
+- システム設定 →「ゲートウェイデプロイ」で IMAP ゲートウェイドメインを保存します（**ゲートウェイ未導入ではサードパーティクライアントは利用できません**）。
+- メール受信には Cloudflare で Email Routing を設定し、Worker へ転送してください。
+- `wrangler.toml` を自前で編集する際は、`run_worker_first` から `/init`、`/init/*` を削除しないでください。この 2 つのパスは Worker を通る必要があり、外れると新規デプロイ時の初期化リクエストが静的ページに落ちて初期化できません。
+
+## ディレクトリ構成
 
 ```
-cloud-mail
-├── mail-worker                    # Backend worker project
-│   ├── src
-│   │   ├── api                    # API layer
-│   │   ├── const                  # Project constants
-│   │   ├── dao                    # Data access layer
-│   │   ├── email                  # Email processing and handling
-│   │   ├── entity                 # Database entities
-│   │   ├── error                  # Custom exceptions
-│   │   ├── hono                   # Web framework, middleware, error handling
-│   │   ├── i18n                   # Internationalization
-│   │   ├── init                   # Database and cache initialization
-│   │   ├── model                  # Response data models
-│   │   ├── security               # Authentication and authorization
-│   │   ├── service                # Business logic layer
-│   │   ├── template               # Message templates
-│   │   ├── utils                  # Utility functions
-│   │   └── index.js               # Entry point
-│   ├── package.json               # Project dependencies
-│   └── wrangler.toml              # Project configuration
-│
-├── mail-vue                       # Frontend Vue project
-│   ├── src
-│   │   ├── axios                  # Axios configuration
-│   │   ├── components             # Custom components
-│   │   ├── echarts                # ECharts integration
-│   │   ├── i18n                   # Internationalization
-│   │   ├── init                   # Startup initialization
-│   │   ├── layout                 # Main layout components
-│   │   ├── perm                   # Permissions and access control
-│   │   ├── request                # API request layer
-│   │   ├── router                 # Router configuration
-│   │   ├── store                  # Global state management
-│   │   ├── utils                  # Utility functions
-│   │   ├── views                  # Page components
-│   │   ├── app.vue                # Root component
-│   │   ├── main.js                # Entry JS file
-│   │   └── style.css              # Global styles
-│   ├── package.json               # Project dependencies
-└── └── env.release                # Environment configuration
-
+mail-worker/             Worker バックエンド（Cloudflare Workers + D1 + KV）
+  src/api/               API 層
+  src/service/           ビジネスロジック
+  src/entity/            データテーブル定義
+  wrangler.toml          デプロイ設定（リソース ID とシークレットは自身で記入）
+mail-vue/                フロントエンド（Vue 3 + Element Plus + Vite）
+  src/views/             ページ
+  src/i18n/              中国語・英語の文言
+  scripts/check-i18n.mjs i18n ビルドゲート
+doc/demo/                スクリーンショット
 ```
+
+## 上流の追従について
+
+本ブランチの原則は「上流ファイルをできるだけ変更しない」ことです。新機能は可能な限り新規ファイルとして追加し、上流ファイルを変更する必要がある場合も単一箇所の最小変更にとどめて `[Sxx]` コメントを付けます。上流が新しいバージョンを出したときの競合範囲が小さく、マージが速くなります。
+
+現在は上流 v3.6.1 に追従済みです：画像プロキシのフロントエンド側処理、`/proxy` のメール検証、静的アセットのパス許可リスト。
+
+ご自身でブランチを保守されている場合はこの方針を参考にしてください。機能だけを使いたい場合は、上記のデプロイ手順に従えばそのまま利用できます。
 
 ## ライセンス
 
-このプロジェクトは [MIT](LICENSE) ライセンスの下で公開されています。
+本プロジェクトは [maillab/cloud-mail](https://github.com/maillab/cloud-mail) に基づき、**MIT License** に従います（[LICENSE](LICENSE) を参照）。原作者の著作権表示は保持しています。
 
-## コミュニティ
+## 謝辞
 
-[Telegram](https://t.me/cloud_mail_tg)
+- [maillab/cloud-mail](https://github.com/maillab/cloud-mail) —— 上流プロジェクトおよびデプロイドキュメント
+- [Cloudflare Workers / D1 / KV](https://www.cloudflare.com/)
+- [Vue 3](https://vuejs.org/) / [Element Plus](https://element-plus.org/)
