@@ -106,7 +106,13 @@
     </div>
 
     <el-collapse class="pd-dns" v-model="dnsOpen">
-      <el-collapse-item :title="txt.dnsTitle" name="dns">
+      <el-collapse-item name="dns">
+        <template #title>
+          <span class="pd-dns-title-wrap">
+            <span>{{ txt.dnsTitle }}</span>
+            <a class="pd-dns-doc" href="https://blog.aiku.men/jishu/1301.html" target="_blank" rel="noopener noreferrer" @click.stop>https://blog.aiku.men/jishu/1301.html</a>
+          </span>
+        </template>
         <div class="pd-note pd-dns-tip">{{ txt.dnsTip }}</div>
         <div class="pd-dns-block">
           <div class="pd-dns-label">SPF</div>
@@ -396,6 +402,13 @@ function onClosed() { saving.value = false; }
 .pd-copy-line { display: flex; gap: 8px; }
 .pd-note { font-size: 12px; color: var(--el-text-color-secondary); line-height: 1.6; margin-top: 6px; }
 .pd-dns { margin-top: 4px; }
+.pd-dns-title-wrap { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.pd-dns-doc { margin-left: 0; color: var(--el-color-primary); text-decoration: underline; font-size: 12px; font-weight: 400; }
+@media (max-width: 767px) {
+  .pd-dns :deep(.el-collapse-item__header) { height: auto; min-height: 48px; padding: 8px 0; line-height: 1.4; }
+  .pd-dns-title-wrap { flex-direction: column; align-items: flex-start; gap: 2px; }
+  .pd-dns-doc { margin-left: 0; }
+}
 .pd-dns-tip { margin-bottom: 10px; }
 .pd-dns-block { border: 1px solid var(--el-border-color-light); border-radius: 4px; padding: 10px; margin-bottom: 10px; }
 .pd-dns-label { font-weight: 600; font-size: 14px; margin-bottom: 4px; }
