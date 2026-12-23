@@ -75,6 +75,8 @@ const settingService = {
 		setting.projectLink = projectLink;
 		setting.loginVerify ??= settingConst.loginVerify.CLOSE;
 		setting.loginVerifyCount ??= 1;
+		setting.imapFailLimit ??= 30;
+		setting.imapFailWindow ??= 900;
 
 		setting.emailPrefixFilter = setting.emailPrefixFilter.split(",").filter(Boolean);
 		setting.autoRefresh = Number(setting.autoRefresh) === 1 ? 1 : 2; // 1 关闭，2 开启
@@ -154,6 +156,15 @@ const settingService = {
 
 		if (params.loginVerifyCount !== undefined && (!Number.isSafeInteger(params.loginVerifyCount) || params.loginVerifyCount < 1)) {
 			params.loginVerifyCount = 1;
+		}
+
+		if (params.imapFailLimit !== undefined) {
+			const n = Number(params.imapFailLimit);
+			params.imapFailLimit = Number.isSafeInteger(n) && n >= 0 && n <= 1000 ? n : 30;
+		}
+		if (params.imapFailWindow !== undefined) {
+			const n = Number(params.imapFailWindow);
+			params.imapFailWindow = Number.isSafeInteger(n) && n >= 60 && n <= 86400 ? n : 900;
 		}
 
 		await orm(c).update(setting).set({ ...params }).returning().get();

@@ -279,6 +279,28 @@
                   </el-button>
                 </div>
               </div>
+              <!-- [S97] 网关认证失败限流：按邮箱账号计数，次数与窗口均可配（0=不限流） -->
+              <div class="setting-item imap-fail-item">
+                <div>
+                  <span>{{ $t('imapFailLimitLabel') }}</span>
+                  <el-tooltip effect="dark" :content="$t('imapFailLimitDesc')">
+                    <Icon class="warning" icon="fe:warning" width="18" height="18"/>
+                  </el-tooltip>
+                </div>
+                <div class="forward imap-fail-forward">
+                  <span class="imap-fail-group">
+                    <el-input-number v-model="setting.imapFailLimit" :min="0" :max="1000" :precision="0" size="small"
+                                     style="width: 92px" :disabled="!imapFailEnabled" @change="change"/>
+                    <span>{{ $t('imapFailTimesUnit') }}</span>
+                  </span>
+                  <span class="imap-fail-group">
+                    <el-input-number v-model="imapFailWindowMin" :min="1" :max="1440" :precision="0" size="small"
+                                     style="width: 100px" :disabled="!imapFailEnabled" @change="change"/>
+                    <span>{{ $t('imapFailMinutesUnit') }}</span>
+                  </span>
+                  <el-switch :model-value="imapFailEnabled" :before-change="beforeChange" @change="onImapFailSwitch"/>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -1285,7 +1307,7 @@ defineOptions({
   name: 'sys-setting'
 })
 
-const currentVersion = 'v3.6.10'
+const currentVersion = 'v3.6.11'
 const hasUpdate = ref(false)
 let getUpdateErrorCount = 1;
 const {t, locale} = useI18n();
@@ -2493,6 +2515,23 @@ function cleanResendTokenForm() {
   resendTokenForm.token = ''
 }
 
+const imapFailLastLimit = ref(30)
+const imapFailEnabled = computed(() => Number(setting.value?.imapFailLimit ?? 30) > 0)
+const imapFailWindowMin = computed({
+  get: () => Math.round(Number(setting.value?.imapFailWindow ?? 900) / 60),
+  set: (v) => { setting.value.imapFailWindow = (Number(v) || 15) * 60 }
+})
+function onImapFailSwitch(on) {
+  if (!settingReady.value) return
+  if (on) {
+    setting.value.imapFailLimit = imapFailLastLimit.value || 30
+  } else {
+    imapFailLastLimit.value = Number(setting.value.imapFailLimit) || 30
+    setting.value.imapFailLimit = 0
+  }
+  change()
+}
+
 function beforeChange() {
   if (!settingReady.value || settingLoading.value) return false
   backupSetting()
@@ -3029,6 +3068,34 @@ function editSetting(settingForm, refreshStatus = true) {
   .el-button {
     width: 48px;
     margin: 0 0 0 10px;
+  }
+}
+
+.setting-item > .forward.imap-fail-forward {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+
+  .imap-fail-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+@media (max-width: 767px) {
+  .setting-item.imap-fail-item {
+    align-items: start;
+  }
+  .setting-item > .forward.imap-fail-forward {
+    width: 100%;
+    flex-direction: column;
+    align-items: flex-end;
+    justify-content: flex-start;
+    gap: 8px;
+    flex-wrap: nowrap;
   }
 }
 

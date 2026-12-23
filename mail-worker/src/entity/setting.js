@@ -94,6 +94,8 @@ export const setting = sqliteTable('setting', {
 	providers: text('providers').default('{}').notNull(),
 	cleanSentOnly: integer('clean_sent_only').default(0).notNull(),
 	cleanInboxOnly: integer('clean_inbox_only').default(0).notNull(),
-	cleanNooneOnly: integer('clean_noone_only').default(0).notNull()
+	cleanNooneOnly: integer('clean_noone_only').default(0).notNull(),
+	imapFailLimit: integer('imap_fail_limit').default(30).notNull(),
+	imapFailWindow: integer('imap_fail_window').default(900).notNull()
 });
 export default setting

@@ -771,6 +771,11 @@ const en = {
     contactBatchDeleteConfirm: 'Delete {n} selected contacts?',
     searchSummaryContactAddress: 'Threads',
     noResult: 'No matching results',
+    imapFailLimitLabel: 'Auth failure limit',
+    imapFailLimitDesc: 'Counted per email account. Exceeding the limit within the window returns 429 for that account only. Set 0 or switch off to disable; the counter resets on a successful login',
+    imapFailTimesUnit: 'times /',
+    imapFailSecondsUnit: 'sec',
+    imapFailMinutesUnit: 'min',
 }
 
 export default en

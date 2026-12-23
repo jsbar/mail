@@ -773,5 +773,10 @@ const zh = {
     contactBatchDeleteConfirm: '确定删除选中的 {n} 个联系人？',
     searchSummaryContactAddress: '往来',
     noResult: '没有匹配结果',
+    imapFailLimitLabel: '认证失败限流',
+    imapFailLimitDesc: '按邮箱账号分别计数，单邮箱在窗口内失败超过次数即临时返回 429；填 0 或关闭开关为不限流；该邮箱登录成功后计数清零',
+    imapFailTimesUnit: '次 /',
+    imapFailSecondsUnit: '秒内',
+    imapFailMinutesUnit: '分钟',
 }
 export default zh

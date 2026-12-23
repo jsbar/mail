@@ -3,7 +3,6 @@ import userContext from '../security/user-context';
 import result from '../model/result';
 import imapPasswordService from '../service/imap-password-service';
 import jwtUtils from '../utils/jwt-utils';
-import reqUtils from '../utils/req-utils';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 import constant from '../const/constant';
@@ -17,24 +16,35 @@ import settingService from '../service/setting-service';
 
 const IMAP_TOKEN_TTL = 3600; // 1 小时
 
-// IP 失败计数限流：15 分钟窗口内最多 10 次失败（KV key 前缀本文件自定义，不动官方 kv-const）
-const FAIL_LIMIT = 10;
-const FAIL_WINDOW = 900;
 const FAIL_KEY_PREFIX = 'imap_fail:';
+const FAIL_LIMIT_DEFAULT = 30;
+const FAIL_WINDOW_DEFAULT = 900;
 
-async function checkFailLimit(c) {
-	const ip = reqUtils.getIp(c);
-	const key = FAIL_KEY_PREFIX + ip;
-	const val = await c.env.kv.get(key);
-	const n = val ? Number(val) : 0;
-	if (n >= FAIL_LIMIT) {
-		throw new BizError(t('imapAuthRateLimit'), 429);
-	}
-	return { ip, key, n };
+async function getFailRule(c) {
+	const s = await settingService.query(c);
+	const limitRaw = Number(s.imapFailLimit ?? FAIL_LIMIT_DEFAULT);
+	const windowRaw = Number(s.imapFailWindow ?? FAIL_WINDOW_DEFAULT);
+	const limit = Number.isSafeInteger(limitRaw) && limitRaw >= 0 && limitRaw <= 1000 ? limitRaw : FAIL_LIMIT_DEFAULT;
+	const window = Number.isSafeInteger(windowRaw) && windowRaw >= 60 && windowRaw <= 86400 ? windowRaw : FAIL_WINDOW_DEFAULT;
+	return { limit, window };
 }
 
-async function recordFail(c, key, n) {
-	await c.env.kv.put(key, String(n + 1), { expirationTtl: FAIL_WINDOW });
+async function checkFailLimit(c, email) {
+	const { limit, window } = await getFailRule(c);
+	const mail = String(email || '').trim().toLowerCase();
+	if (limit <= 0 || !mail) return { key: null, n: 0, limit, window };
+	const key = FAIL_KEY_PREFIX + mail;
+	const val = await c.env.kv.get(key);
+	const n = val ? Number(val) : 0;
+	if (n >= limit) {
+		throw new BizError(t('imapAuthRateLimit'), 429);
+	}
+	return { key, n, limit, window };
+}
+
+async function recordFail(c, limiter) {
+	if (!limiter.key) return;
+	await c.env.kv.put(limiter.key, String(limiter.n + 1), { expirationTtl: limiter.window });
 }
 
 app.get('/imap/accounts', async (c) => {
@@ -77,13 +87,18 @@ app.delete('/imap/password/:id', async (c) => {
 app.post('/imap/auth', async (c) => {
 	const body = await c.req.json();
 	const { email, password } = body || {};
-	const limiter = await checkFailLimit(c);
+	const limiter = await checkFailLimit(c, email);
 	// 容错：客户端可能带入空格 / 横线 / 大写
 	const normalized = String(password || '').replace(/[\s-]/g, '').toLowerCase();
 	const verified = await imapPasswordService.verify(c, email, normalized);
 	if (!verified) {
-		await recordFail(c, limiter.key, limiter.n);
+		await recordFail(c, limiter);
 		throw new BizError(t('imapAuthFail'), 401);
+	}
+	if (limiter.key) {
+		try {
+			await c.env.kv.delete(limiter.key);
+		} catch (e) { /* 尽力而为 */ }
 	}
 	const token = await jwtUtils.generateToken(c, { gen: constant.AUTH_GEN,
 		userId: verified.userId,

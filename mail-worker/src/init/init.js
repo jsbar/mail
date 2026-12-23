@@ -49,6 +49,7 @@ const dbInit = {
 		await this.v3_6SendProviderDB(c);
 		await this.v3_7AutoCleanScopeDB(c);
 		await this.v3_8CleanExcludeDB(c);
+		await this.v3_8ImapFailLimitDB(c);
 		// 官方 v3.6.0 原有：首次初始化时按 ADMIN / PASSWORD 创建管理员账号。
 		// 必须在 role 表有默认身份之后执行（v1_1DB 已插入「普通用户」）。
 		await userService.initAdmin(c);
@@ -1128,6 +1129,19 @@ const dbInit = {
 				await c.env.db.prepare(sql).run();
 			} catch (e) {
 				console.warn(`跳过迁移：${e.message}`);
+			}
+		}
+	},
+	async v3_8ImapFailLimitDB(c) {
+		const cols = [
+			`ALTER TABLE setting ADD COLUMN imap_fail_limit INTEGER NOT NULL DEFAULT 30`,
+			`ALTER TABLE setting ADD COLUMN imap_fail_window INTEGER NOT NULL DEFAULT 900`
+		];
+		for (const sql of cols) {
+			try {
+				await c.env.db.prepare(sql).run();
+			} catch (e) {
+				console.warn(`跳过字段：${e.message}`);
 			}
 		}
 	}
