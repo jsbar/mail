@@ -14,7 +14,7 @@
         </a>
     </p>
     <p align="center">
-        <a href="README-en.md">English</a> | 简体中文 | <a href="README-ja.md">日本語</a>
+        <a href="https://email.aiku.men" target="_blank">在线演示</a> | <a href="README-en.md">English</a> | 简体中文 | <a href="README-ja.md">日本語</a>
     </p>
 </p>
 
