@@ -40,6 +40,8 @@ The "third-party client" capability of this project is provided by **two compone
 - **Without the gateway**: app passwords generated under Personal Settings → "Third-party Clients" have no server to connect to, so client setup will fail.
 - **Recommended order**: deploy the main program first → deploy the gateway following its repository README → return to the main program's "System Settings" and save the gateway domain → the server addresses and connection status in Personal Settings will then display correctly.
 
+> **Gateway compatibility**: third-party client login requires gateway v0.2.35+ (with HB_KEY); older gateways return 401.
+
 ## Screenshots
 
 | Third-party clients (app password + setup guide) | IMAP gateway status (System Settings) |

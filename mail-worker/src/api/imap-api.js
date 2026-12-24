@@ -6,7 +6,7 @@ import jwtUtils from '../utils/jwt-utils';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 import constant from '../const/constant';
-import settingService from '../service/setting-service';
+import settingService, { safeEqual } from '../service/setting-service';
 
 // [S37] 第三方客户端（IMAP）接口：
 // - /imap/auth：网关专用（无 JWT，security.js exclude 已放行该前缀），邮箱 + 应用密码 → 换 1 小时 token
@@ -19,6 +19,28 @@ const IMAP_TOKEN_TTL = 3600; // 1 小时
 const FAIL_KEY_PREFIX = 'imap_fail:';
 const FAIL_LIMIT_DEFAULT = 30;
 const FAIL_WINDOW_DEFAULT = 900;
+const AUTH_EMAIL_MAX_LEN = 254;
+
+async function checkGatewayKey(c) {
+	const settingRow = await settingService.query(c);
+	const expect = String(settingRow.imapHbKey || '').trim();
+	const got = String(c.req.header('authorization') || '').trim();
+	if (!expect || !got || !safeEqual(expect, got)) {
+		throw new BizError(t('unauthorized'), 401);
+	}
+}
+
+function normalizeAuthEmail(email) {
+	const mail = String(email || '').trim().toLowerCase();
+	if (!mail || mail.length > AUTH_EMAIL_MAX_LEN || !/^[^\s@]+@[^\s@]+$/.test(mail)) return null;
+	return mail;
+}
+
+async function failKey(c, mail) {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(mail));
+	const hex = Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+	return FAIL_KEY_PREFIX + hex;
+}
 
 async function getFailRule(c) {
 	const s = await settingService.query(c);
@@ -29,22 +51,23 @@ async function getFailRule(c) {
 	return { limit, window };
 }
 
-async function checkFailLimit(c, email) {
+async function checkFailLimit(c, mail) {
 	const { limit, window } = await getFailRule(c);
-	const mail = String(email || '').trim().toLowerCase();
-	if (limit <= 0 || !mail) return { key: null, n: 0, limit, window };
-	const key = FAIL_KEY_PREFIX + mail;
-	const val = await c.env.kv.get(key);
+	if (limit <= 0 || !mail) return { key: null, n: 0, limit, window, blocked: false };
+	const key = await failKey(c, mail);
+	let val = null;
+	try {
+		val = await c.env.kv.get(key);
+	} catch (e) { /* 尽力而为 */ }
 	const n = val ? Number(val) : 0;
-	if (n >= limit) {
-		throw new BizError(t('imapAuthRateLimit'), 429);
-	}
-	return { key, n, limit, window };
+	return { key, n, limit, window, blocked: n >= limit };
 }
 
 async function recordFail(c, limiter) {
-	if (!limiter.key) return;
-	await c.env.kv.put(limiter.key, String(limiter.n + 1), { expirationTtl: limiter.window });
+	if (!limiter.key || limiter.blocked) return;
+	try {
+		await c.env.kv.put(limiter.key, String(limiter.n + 1), { expirationTtl: limiter.window });
+	} catch (e) { /* 尽力而为 */ }
 }
 
 app.get('/imap/accounts', async (c) => {
@@ -85,14 +108,20 @@ app.delete('/imap/password/:id', async (c) => {
 });
 
 app.post('/imap/auth', async (c) => {
+	await checkGatewayKey(c);
 	const body = await c.req.json();
 	const { email, password } = body || {};
-	const limiter = await checkFailLimit(c, email);
+	const mail = normalizeAuthEmail(email);
+	if (!mail || !(await imapPasswordService.accountExists(c, mail))) {
+		throw new BizError(t('imapAuthFail'), 401);
+	}
+	const limiter = await checkFailLimit(c, mail);
 	// 容错：客户端可能带入空格 / 横线 / 大写
 	const normalized = String(password || '').replace(/[\s-]/g, '').toLowerCase();
-	const verified = await imapPasswordService.verify(c, email, normalized);
+	const verified = await imapPasswordService.verify(c, mail, normalized);
 	if (!verified) {
 		await recordFail(c, limiter);
+		if (limiter.blocked) throw new BizError(t('imapAuthRateLimit'), 429);
 		throw new BizError(t('imapAuthFail'), 401);
 	}
 	if (limiter.key) {

@@ -1,7 +1,7 @@
 import orm from '../entity/orm';
 import imapPassword from '../entity/imap-password';
 import account from '../entity/account';
-import { and, eq, isNull, count } from 'drizzle-orm';
+import { and, eq, isNull, count, sql } from 'drizzle-orm';
 import BizError from '../error/biz-error';
 import { t } from '../i18n/i18n';
 import dayjs from 'dayjs';
@@ -212,13 +212,22 @@ const imapPasswordService = {
 			.where(eq(imapPassword.imapPasswordId, row.imapPasswordId));
 	},
 
+	async accountExists(c, email) {
+		const mail = String(email || '').trim().toLowerCase();
+		if (!mail || mail.length > 254) return false;
+		const accRow = await orm(c).select({ accountId: account.accountId }).from(account).where(
+			and(sql`${account.email} COLLATE NOCASE = ${mail}`, eq(account.isDel, 0))
+		).get();
+		return !!accRow;
+	},
+
 	// 网关登录校验：email 必须是本人账号；成功返回 { userId, accountId }
 	// 由 api 层在调用前做 IP 失败计数限流
 	async verify(c, email, plain) {
 		const mail = String(email || '').trim().toLowerCase();
 		if (!mail || !plain) return null;
 		const accRow = await orm(c).select().from(account).where(
-			and(eq(account.email, mail), eq(account.isDel, 0))
+			and(sql`${account.email} COLLATE NOCASE = ${mail}`, eq(account.isDel, 0))
 		).get();
 		if (!accRow) return null;
 		const rows = await orm(c).select().from(imapPassword).where(

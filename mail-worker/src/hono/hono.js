@@ -9,9 +9,9 @@ app.use('*', cors());
 app.onError((err, c) => {
 	if (err.name === 'BizError') {
 		console.log(err.message);
-	} else {
-		console.error(err);
+		return c.json(result.fail(err.message, err.code));
 	}
+	console.error(err);
 
 	if (err.message === `Cannot read properties of undefined (reading 'get')`) {
 		return c.json(result.fail('KV数据库未绑定<br/>KV database not bound',502));
@@ -29,7 +29,7 @@ app.onError((err, c) => {
 		return c.json(result.fail('请按照文档更新数据库<br/>Please update the database as documented',502));
 	}
 
-	return c.json(result.fail(err.message, err.code));
+	return c.json(result.fail('服务器内部错误<br/>Internal server error', 500));
 });
 
 export default app;

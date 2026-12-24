@@ -13,7 +13,7 @@ import domainUtils from '../utils/domain-uitls';
 import {nowUtcStr} from '../utils/date-uitil';
 
 // [S55] 心跳密钥比较：固定长度、逐字节异或，避免按首位提前返回泄露前缀
-function safeEqual(a, b) {
+export function safeEqual(a, b) {
 	if (a.length !== b.length) {
 		return false;
 	}
